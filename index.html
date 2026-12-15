@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ЛЕС — сайт-презентация</title>
+<meta name="claude:search" content="Сайт-презентация исследовательской работы о 3D-игре «ЛЕС» в жанре хоррор, созданной в Unity 6. Защита проходит как прохождение уровня: камера идёт по ночному лесу с фонариком, интерфейс игры показывает задания, здоровье и рюкзак, детали подбираются по ходу. Записки на бумаге, схемы красными чернилами, 3D-модели монстра и деталей, погоня и рассвет в финале.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=PT+Serif:wght@400;700&family=PT+Sans:wght@400;700&family=Rubik+Wet+Paint&family=Oswald:wght@500;600&display=swap">
+<style>
+/* VOICE: тихий страх ночного леса, защита как прохождение уровня
+   IDEA: игра «ЛЕС» — камера идёт по тропе, слайды = точки маршрута, интерфейс как в игре
+   PICTURE: процедурный лес на canvas + фонарик + 3D-модели
+   COLOUR: ночь #07100D, туман #3A4A4E, кровь #B3132B, бумага #E7DEC7, рассвет
+   TYPE: Rubik Wet Paint (логотип), Caveat (рукопись), PT Serif (записки), PT Sans (интерфейс) */
+:root{--ink:#2A241D;--red:#B3132B;--red2:#E5484D;--paper:#E7DEC7;--hud:#E9EEEA;--hud2:#9FB0AA}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#040706;overflow:hidden;font-family:'PT Sans',Arial,sans-serif;color:var(--hud)}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;background:#050807}
+#pulse{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 35%,rgba(160,0,20,.6));transition:opacity .6s}
+body[data-mood=chase] #pulse{opacity:1;animation:hb .64s ease-in-out infinite}
+@keyframes hb{50%{opacity:.45}}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#stage{position:relative;width:1920px;height:1080px;flex:none;pointer-events:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas><div id="pulse"></div>
+<div id="viewport"><div id="stage">
+
+<style>
+.slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .45s ease,visibility 0s linear .45s}
+.slide.active{opacity:1;visibility:visible;transition:opacity .6s ease .55s,visibility 0s}
+.wait .in,.wait .pop,.wait .drop,.wait .draw{animation-play-state:paused!important}
+.active .in{animation:rise .8s cubic-bezier(.2,.7,.2,1) .7s both}
+.active .pop{animation:pop .6s cubic-bezier(.2,.8,.3,1.25) .7s both}
+.active .drop{animation:drop 1s cubic-bezier(.2,.8,.25,1) .6s both}
+@keyframes rise{from{opacity:0;transform:translateY(36px)}}
+@keyframes pop{from{opacity:0;transform:scale(.7)}}
+@keyframes drop{from{opacity:0;transform:translateY(-120px) rotate(var(--r0,-8deg))}}
+.d1{animation-delay:.9s!important}.d2{animation-delay:1.1s!important}.d3{animation-delay:1.3s!important}.d4{animation-delay:1.5s!important}.d5{animation-delay:1.7s!important}.d6{animation-delay:1.9s!important}.d7{animation-delay:2.1s!important}.d8{animation-delay:2.3s!important}.d9{animation-delay:2.5s!important}.d10{animation-delay:2.7s!important}.d11{animation-delay:2.9s!important}.d12{animation-delay:3.1s!important}
+.in,.pop,.drop{animation-delay:.7s}
+
+/* бумажная записка */
+.note{position:absolute;color:var(--ink);padding:54px 64px 58px;
+ background:radial-gradient(circle at 85% 12%,rgba(120,80,40,.18),transparent 28%),radial-gradient(circle at 10% 90%,rgba(90,60,30,.16),transparent 30%),radial-gradient(ellipse at 50% 50%,#EEE6D1 0%,#DCD0B4 100%);
+ box-shadow:0 40px 70px rgba(0,0,0,.65),0 0 0 1px rgba(0,0,0,.15) inset;transform:rotate(var(--r,-1.5deg))}
+.note:before{content:"";position:absolute;top:-20px;left:50%;width:170px;height:46px;margin-left:-85px;background:rgba(214,203,170,.75);transform:rotate(-4deg);box-shadow:0 2px 4px rgba(0,0,0,.2)}
+.note.pin:before{width:26px;height:26px;margin-left:-13px;top:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#E5484D,#6B0A16);transform:none}
+.note h3{font-family:'Caveat',cursive;font-weight:700;font-size:64px;line-height:1;color:#7A1A1A;margin-bottom:18px}
+.note p,.note li{font-family:'PT Serif',Georgia,serif;font-size:30px;line-height:1.45;color:var(--ink)}
+.note b{color:#000}
+.hand{font-family:'Caveat',cursive;font-weight:700;color:#7A1A1A}
+.lined{background-image:repeating-linear-gradient(transparent 0 51px,rgba(70,90,140,.28) 51px 53px),linear-gradient(90deg,transparent 0 92px,rgba(179,19,43,.45) 92px 95px,transparent 95px),radial-gradient(ellipse at 50% 50%,#F1EBDA 0%,#DED4BC 100%);padding-left:130px}
+.polaroid{position:absolute;background:#EFEDE6;padding:18px 18px 70px;box-shadow:0 30px 60px rgba(0,0,0,.6);transform:rotate(var(--r,3deg))}
+.polaroid img,.polaroid video{display:block;object-fit:cover}
+.polaroid .cap{position:absolute;left:0;right:0;bottom:16px;text-align:center;font:700 34px 'Caveat',cursive;color:#333}
+.vid{position:absolute;left:18px;top:18px;display:none}
+.vid.ok{display:block}
+.big-title{font-family:'Oswald',sans-serif;font-weight:600;text-transform:uppercase;color:var(--hud);text-shadow:0 4px 30px rgba(0,0,0,.9)}
+.logo{font-family:'Rubik Wet Paint',cursive;color:var(--red);line-height:.9;text-shadow:0 0 40px rgba(179,19,43,.45)}
+canvas.m3d{display:block;cursor:grab;touch-action:none;position:absolute}
+.banner{position:absolute;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,transparent,rgba(5,8,7,.88) 15%,rgba(5,8,7,.88) 85%,transparent);padding:22px 160px;text-align:center;white-space:nowrap}
+.banner small{display:block;font:700 22px 'PT Sans';letter-spacing:6px;color:var(--red2);text-transform:uppercase;margin-bottom:8px}
+.banner span{font:600 50px 'Oswald';text-transform:uppercase;color:var(--hud)}
+.hudchip{display:inline-flex;align-items:center;gap:12px;background:rgba(8,12,11,.82);border:1px solid rgba(233,238,234,.18);border-radius:8px;padding:12px 22px;font-size:26px;color:var(--hud)}
+.hudchip svg{width:30px;height:30px;flex:none}
+svg .draw{stroke-dasharray:1;stroke-dashoffset:1}
+.active svg .draw{animation:draw 1s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+svg text{font-family:'Caveat',cursive;font-weight:700}
+</style>
+
+<!-- ============ 1. Главное меню ============ -->
+<section class="slide" id="s1" data-mood="menu" data-bg="car" data-notes="Здравствуйте, уважаемые председатель и члены жюри! Меня зовут Маргарита Лычаная, я ученица 10 класса МОУ «Бендерская гимназия №1». Моя исследовательская работа выполнена под научным руководством учителя информатики Митиной Жанны Петровны. Разрешите представить тему моей исследовательской работы: «Проектирование и программная реализация 3D-платформера с использованием современных технологий разработки компьютерных игр».">
+  <style>
+  
+  #s1 .theme{position:absolute;left:128px;top:420px;width:980px;font:600 46px/1.15 'Oswald',sans-serif;text-transform:uppercase;color:var(--hud);text-shadow:0 4px 20px #000}
+  #s1 .theme small{display:block;font:700 22px 'PT Sans';letter-spacing:6px;color:var(--red2);margin-bottom:16px}
+  #s1 .menu{position:absolute;left:128px;top:790px;font:700 38px 'PT Serif',Georgia,serif;text-transform:uppercase;letter-spacing:2px}
+  #s1 .menu div{color:#6E665A;margin-bottom:8px}
+  #s1 .menu div:first-child{color:#E2D5BA}
+  #s1 .menu div:first-child:before{content:"▸ ";color:var(--red2);animation:blink 1.2s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+  #s1 .who{position:absolute;right:120px;bottom:90px;text-align:right;font-size:24px;line-height:1.55;color:var(--hud2);text-shadow:0 2px 10px #000}
+  #s1 .who b{color:var(--hud)}
+  </style>
+  <canvas class="m3d" data-model="deer" data-up="z" data-yaw="-0.5" data-spin="0.18" style="left:1080px;top:10px;filter:brightness(.85)" width="720" height="820"></canvas>
+  <img class="titleimg" src="assets/img/title-les.png" alt="ЛЕС" style="position:absolute;left:96px;top:70px;width:820px">
+  <div class="theme"><small>Исследовательская работа</small>Проектирование и программная реализация 3D‑платформера с использованием современных технологий разработки компьютерных игр</div>
+  <div class="menu"><div>Начать защиту</div><div>Настройки</div><div>Выход</div></div>
+  <div class="who"><b>Лычаная Маргарита Дмитриевна</b>, 10 класс<br>МОУ «Бендерская гимназия №1»<br>Научный руководитель: <b>Митина Жанна Петровна</b>,<br>учитель информатики высшей квалификационной категории<br>Бендеры, 2026</div>
+</section>
+
+<!-- ============ 2. Актуальность (статично) ============ -->
+<section class="slide" id="s2" data-notes="Актуальность темы исследования обусловлена активным развитием цифровых технологий и расширением возможностей современной игровой индустрии. Компьютерные игры сегодня представляют собой не только средство развлечения, но и сложные интерактивные системы, технологии которых находят применение в образовании и профессиональной подготовке. Особый интерес представляет разработка трёхмерных игровых миров, поскольку она требует объединения пространственного моделирования, программирования и проектирования взаимодействия пользователя с виртуальной средой. Создание такой игры предполагает не только разработку визуального пространства, но и согласованную реализацию игровых механик, правил и событий, от которых зависит целостность игрового процесса.">
+  <div class="note pin drop" style="left:180px;top:240px;width:1020px;--r:-2deg">
+    <h3>Записка №1. Актуальность</h3>
+    <p>Компьютерная игра сегодня — не только развлечение, но и <b>сложная интерактивная система</b>. Её технологии применяются в <b>образовании</b> и <b>профессиональной подготовке</b>.</p>
+    <p style="margin-top:22px">Трёхмерный мир требует объединить три направления — и только вместе они дают <b>целостный игровой процесс</b>.</p>
+  </div>
+  <div class="note drop d2" style="left:1280px;top:300px;width:470px;--r:4deg;padding:40px 44px">
+    <p class="hand" style="font-size:39px;line-height:1.25">пространственное моделирование<br><span style="color:#2A241D">+</span> программирование<br><span style="color:#2A241D">+</span> взаимодействие с игроком<br><span style="color:#2A241D">=</span> игра</p>
+  </div>
+</section>
+
+<!-- ============ 3. Объект, предмет, цель, задачи (статично) ============ -->
+<section class="slide" id="s3" data-notes="Объектом исследования является процесс разработки компьютерных игр в жанре 3D-платформера, а предметом исследования — методы и технологии проектирования трехмерных уровней и программной реализации игровых механик 3D-платформера. Цель исследования — спроектировать и программно реализовать 3D-платформер с использованием современных технологий разработки компьютерных игр. Задачи исследования представлены на слайде.">
+  <style>
+  #s3 .lined p{font-size:29px;line-height:53px}
+  #s3 .lbl{font:700 40px 'Caveat';color:#7A1A1A}
+  #s3 ul{list-style:none}
+  #s3 li{font-family:'PT Serif';font-size:29px;line-height:53px;padding-left:50px;position:relative}
+  #s3 li:before{content:"";position:absolute;left:0;top:13px;width:28px;height:28px;border:3px solid #4A4036;border-radius:4px}
+  </style>
+  <div class="note lined drop" style="left:170px;top:170px;width:1580px;--r:-.8deg;padding-top:40px;padding-bottom:40px">
+    <p><span class="lbl">Объект:</span> процесс разработки компьютерных игр в жанре 3D‑платформера</p>
+    <p><span class="lbl">Предмет:</span> методы и технологии проектирования трёхмерных уровней и программной реализации игровых механик</p>
+    <p><span class="lbl">Цель:</span> <b>спроектировать и программно реализовать 3D‑платформер с использованием современных технологий разработки компьютерных игр</b></p>
+    <p class="lbl" style="margin-top:10px">Задачи:</p>
+    <ul>
+      <li>изучить жанр, методы проектирования уровней и возможности игровых движков</li>
+      <li>сформулировать требования и спроектировать уровень под возможности персонажа</li>
+      <li>создать уровень в движке и реализовать игровые механики</li>
+      <li>провести функциональное тестирование и проверить проходимость уровня</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 4. Теория (статично, схема) ============ -->
+<section class="slide" id="s4" data-bg="tree" data-notes="Для понимания особенностей разработки компьютерных игр необходимо прежде всего рассматривать игру не только как средство развлечения, но и как интерактивную программную систему. Ее основу составляют игровая цель, правила, механики и обратная связь с пользователем. Игровые механики определяют доступные игроку действия и реакцию программы на них, а их взаимодействие формирует игровой процесс. Эта взаимосвязь раскрывается в модели MDA, предложенной Р. Ханике, М. Лебланом и Р. Зубеком, согласно которой механики, динамика игрового процесса и впечатления пользователя являются взаимосвязанными уровнями проектирования. Таким образом, компьютерная игра представляет собой систему, в которой каждое действие пользователя приводит к определенным изменениям виртуальной среды и влияет на дальнейшее развитие игрового процесса. В жанре 3D-платформера эти характеристики непосредственно определяют построение маршрута и возможность преодоления препятствий. На достижимость игровых участков влияют параметры движения персонажа, расстояние и перепады высот, а также размеры площадок для приземления. Не менее важна организация обзора: виртуальная камера должна обеспечивать игроку возможность оценивать расположение объектов и выбирать направление движения. Программная реализация таких решений осуществляется средствами игровых движков, объединяющих инструменты построения трёхмерных сцен, обработки действий пользователя, обнаружения столкновений и управления игровыми объектами. Следовательно, создание трёхмерной игры требует согласованного проектирования виртуального пространства, игровых механик и программной логики.">
+  <div class="note drop" style="left:150px;top:175px;width:1560px;height:770px;--r:.6deg;padding:40px 56px">
+    <h3>Игра как программная система</h3>
+    <svg width="1440" height="644" viewBox="0 0 1520 680" aria-label="Схема: цель, правила, механики и обратная связь; модель MDA — механики, динамика, впечатления; от чего зависит достижимость участков">
+      <defs><filter id="rough"><feTurbulence baseFrequency=".03" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="5"/></filter>
+      <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7A1A1A"/></marker></defs>
+      <g fill="#2A241D" font-size="40">
+        <text x="0" y="40">цель · правила · механики · обратная связь</text>
+      </g>
+      <g filter="url(#rough)" fill="none" stroke="#2A241D" stroke-width="4">
+        <ellipse cx="200" cy="200" rx="190" ry="78"/>
+        <ellipse cx="740" cy="200" rx="190" ry="78"/>
+        <ellipse cx="1290" cy="200" rx="200" ry="78"/>
+        <path d="M395 200 L540 200" stroke="#7A1A1A" marker-end="url(#ar)"/>
+        <path d="M935 200 L1080 200" stroke="#7A1A1A" marker-end="url(#ar)"/>
+        <path d="M1290 282 C1200 380 300 380 200 284" stroke="#7A1A1A" stroke-dasharray="14 10" marker-end="url(#ar)"/>
+      </g>
+      <g text-anchor="middle" fill="#2A241D">
+        <text x="200" y="196" font-size="50">Механики</text><text x="200" y="236" font-size="30">действия и реакция</text>
+        <text x="740" y="196" font-size="50">Динамика</text><text x="740" y="236" font-size="30">игровой процесс</text>
+        <text x="1290" y="196" font-size="50">Впечатления</text><text x="1290" y="236" font-size="30">опыт игрока</text>
+        <text x="745" y="400" font-size="34" fill="#7A1A1A">модель MDA — Р. Ханике, М. Леблан, Р. Зубек</text>
+      </g>
+      <g fill="#2A241D" font-size="40">
+        <text x="0" y="495">Достижимость участков в 3D‑платформере зависит от:</text>
+        <text x="40" y="560">✓ параметров движения персонажа</text>
+        <text x="40" y="620">✓ расстояний и перепадов высот</text>
+        <text x="780" y="560">✓ размеров площадок для приземления</text>
+        <text x="780" y="620">✓ обзора виртуальной камеры</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<!-- ============ 5. Замысел (АНИМАЦИЯ) ============ -->
+<section class="slide" id="s5" data-notes="В разрабатываемой игре «ЛЕС» этот подход реализован через последовательное изменение игровых ситуаций. Основная цель игрока — найти три детали автомобиля и покинуть лес — определяет структуру маршрута и последовательность событий. Поиск организован на основе системы визуальных ориентиров и сюжетных подсказок, поэтому игрок самостоятельно исследует пространство и определяет дальнейшее направление движения. При этом игровые механики дополняют друг друга: ограниченная видимость, использование фонарика, поведение противников, система здоровья и инвентарь влияют на выбор действий и способы преодоления опасных участков. Особое значение имеет изменение поведения игрового окружения на разных этапах: от исследования леса и осторожного передвижения до финальной погони. Таким образом, уровень спроектирован как последовательность взаимосвязанных игровых ситуаций, в которых пространственная организация, программная логика и действия пользователя совместно формируют игровой процесс.">
+  <style>
+  #s5 .deerfar{left:1180px;top:250px;opacity:0;filter:brightness(.55) blur(.6px)}
+  .active#s5 .deerfar{animation:emerge 6s ease 1.6s forwards}
+  @keyframes emerge{0%{opacity:0}30%{opacity:.75}75%{opacity:.75}100%{opacity:.0}}
+  #s5 .goal{top:150px}
+  #s5 .slots{position:absolute;left:50%;top:330px;transform:translateX(-50%);display:flex;gap:34px}
+  #s5 .sl{width:230px;height:230px;border:2px solid rgba(233,238,234,.25);border-radius:10px;background:rgba(5,8,7,.7);position:relative}
+  #s5 .sl span{position:absolute;bottom:-46px;left:0;right:0;text-align:center;font-size:26px;color:var(--hud2)}
+  #s5 .sl canvas{left:0;top:0}
+  #s5 .mech{position:absolute;left:50%;top:640px;transform:translateX(-50%);display:flex;gap:18px}
+  #s5 .mt{width:204px;margin:0;text-align:center}
+  #s5 .mt img{display:block;width:204px;height:136px;object-fit:cover;border-radius:8px;border:1px solid rgba(233,238,234,.22);box-shadow:0 10px 24px rgba(0,0,0,.6);background:radial-gradient(circle at 50% 45%,#2a332f,#0b100e 75%)}
+  #s5 .mt.icon img{object-fit:contain;padding:6px}
+  #s5 .mt figcaption{margin-top:10px;font-size:22px;line-height:1.15;color:var(--hud);text-shadow:0 1px 6px #000}
+  #s5 .phase{position:absolute;left:460px;top:845px;width:1000px;height:80px}
+  #s5 .phase .ln{position:absolute;left:60px;right:60px;top:16px;height:4px;background:rgba(233,238,234,.2)}
+  #s5 .phase .ln i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8FB3BD,#E5484D)}
+  .active#s5 .phase .ln i{animation:w 3.5s linear 3s forwards}@keyframes w{to{width:100%}}
+  #s5 .ph{position:absolute;top:0;width:200px;margin-left:-100px;text-align:center;font:600 28px 'Oswald';text-transform:uppercase;color:var(--hud2);padding-top:48px}
+  #s5 .ph:before{content:"";position:absolute;left:50%;top:4px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:#2B3633;border:3px solid #0A0F0D}
+  .active#s5 .ph:before{animation:lit .4s forwards}
+  .active#s5 .ph.p2:before{animation-delay:4.7s}.active#s5 .ph.p3:before{animation-delay:6.4s}.active#s5 .ph.p1:before{animation-delay:3s}
+  .active#s5 .ph.p3:before{animation-name:litr}
+  @keyframes lit{to{background:#8FB3BD;box-shadow:0 0 20px #8FB3BD}}@keyframes litr{to{background:#E5484D;box-shadow:0 0 26px #E5484D}}
+  </style>
+  <canvas class="m3d deerfar" data-model="deer" data-up="z" data-yaw="1.2" data-spin="0.05" width="420" height="520"></canvas>
+  <div class="banner goal in"><small>Новое задание</small><span>Найти три детали автомобиля и выбраться из леса</span></div>
+  <div class="slots">
+    <div class="sl pop d2"><canvas class="m3d" data-model="battery" data-up="y" data-yaw="0.6" width="230" height="230"></canvas><span>Аккумулятор</span></div>
+    <div class="sl pop d3"><canvas class="m3d" data-model="can" data-up="z" data-yaw="0.9" width="230" height="230"></canvas><span>Канистра</span></div>
+    <div class="sl pop d4"><canvas class="m3d" data-model="wheel" data-up="z" data-yaw="0.5" width="230" height="230"></canvas><span>Колесо</span></div>
+  </div>
+  <div class="mech">
+    <figure class="mt pop d5"><img src="assets/img/mech/visibility.jpg" alt=""><figcaption>Ограниченная видимость</figcaption></figure>
+    <figure class="mt icon pop d6"><img src="assets/img/mech/flashlight.png" alt=""><figcaption>Фонарик</figcaption></figure>
+    <figure class="mt pop d7"><img src="assets/img/mech/enemies.jpg" alt=""><figcaption>Противники</figcaption></figure>
+    <figure class="mt icon pop d8"><img src="assets/img/mech/medkit.png" alt=""><figcaption>Здоровье</figcaption></figure>
+    <figure class="mt pop d9"><img src="assets/img/mech/inventory.jpg" alt=""><figcaption>Инвентарь</figcaption></figure>
+  </div>
+  <div class="phase"><div class="ln"><i></i></div>
+    <div class="ph p1" style="left:60px">Исследование</div><div class="ph p2" style="left:500px">Осторожность</div><div class="ph p3" style="left:940px">Погоня</div></div>
+</section>
+
+<!-- ============ 6. Локация (СХЕМА-карта) ============ -->
+<section class="slide" id="s6" data-bg="tree" data-pick="battery" data-notes="Практическая реализация игры началась с создания проекта в среде Unity 6 и подготовки трёхмерной сцены. Основой игрового пространства стал объект Terrain, с помощью которого была сформирована лесная территория площадью около семи гектаров. При её построении учитывались размеры игровой зоны, плотность растительности и необходимость сохранения проходов для перемещения персонажа. Отдельно были настроены ночное освещение и серо-голубой туман, ограничивающий видимость удалённых объектов. Для предотвращения выхода игрока за пределы локации был разработан программный компонент MapBoundary, который контролирует положение персонажа относительно установленной границы.">
+  <div class="note drop" style="left:130px;top:165px;width:820px;height:780px;--r:-1.2deg;padding:34px 40px">
+    <h3 style="margin-bottom:6px">Карта локации · Unity 6</h3>
+    <svg width="740" height="650" viewBox="0 0 820 720" aria-label="Карта: круглая зона около 7 гектаров, радиус около 149 метров, маршрут от палатки к дереву с дуплом, территории культа, оврагу и обратно к машине, граница MapBoundary">
+      <g fill="#5E6B4E" opacity=".55" id="treedots"></g>
+      <circle class="draw" pathLength="1" cx="410" cy="370" r="320" fill="none" stroke="#7A1A1A" stroke-width="5" stroke-dasharray="1" style="animation-delay:1.2s"/>
+      <circle cx="410" cy="370" r="320" fill="none" stroke="#7A1A1A" stroke-width="3" stroke-dasharray="12 12" opacity=".5"/>
+      <path class="draw" pathLength="1" d="M410 560 C 520 520 600 430 600 330 C 600 230 470 170 300 200 C 190 220 160 300 170 400 C 180 500 300 560 410 560" fill="none" stroke="#2A241D" stroke-width="5" stroke-linecap="round" style="animation-delay:1.8s;animation-duration:2.6s"/>
+      <g font-size="34" fill="#2A241D">
+        <circle cx="410" cy="560" r="12" fill="#B3132B"/><text x="430" y="600">палатка и машина</text>
+        <circle cx="600" cy="330" r="12" fill="#2A241D"/><text x="620" y="320">дупло:</text><text x="620" y="352">аккумулятор</text>
+        <circle cx="300" cy="200" r="12" fill="#2A241D"/><text x="200" y="165">культ: канистра</text>
+        <circle cx="170" cy="400" r="12" fill="#2A241D"/><text x="20" y="450">овраг:</text><text x="20" y="482">колесо</text>
+      </g>
+      <line x1="410" y1="370" x2="730" y2="370" stroke="#7A1A1A" stroke-width="3"/>
+      <text x="570" y="410" fill="#7A1A1A" font-size="36" text-anchor="middle">r ≈ 149 м</text>
+      <text x="410" y="715" fill="#7A1A1A" font-size="38" text-anchor="middle">S ≈ 7 га  →  r = √(S/π) ≈ 149 м</text>
+    </svg>
+  </div>
+  <div class="note pin drop d3" style="left:1060px;top:230px;width:720px;--r:2deg;padding:60px 56px 46px">
+    <p style="font-size:30px;line-height:1.7"><span class="hand" style="font-size:42px">1.</span> Проект в <b>Unity 6</b>, 3D‑сцена<br>
+    <span class="hand" style="font-size:42px">2.</span> <b>Terrain</b> — лес ≈ 7 га, проходы для героя<br>
+    <span class="hand" style="font-size:42px">3.</span> Ночной свет и <b>серо‑голубой туман</b><br>
+    <span class="hand" style="font-size:42px">4.</span> <b>MapBoundary</b> — не даёт уйти за границу</p>
+  </div>
+  <div class="polaroid drop d5" style="left:1150px;top:610px;--r:-4deg;--r0:10deg">
+    <img src="assets/img/editor.jpg" alt="Лес в редакторе Unity" style="width:560px;height:200px">
+    <div class="cap">та самая сцена в Unity</div>
+  </div>
+</section>
+
+<!-- ============ 7. Объекты и персонаж (АНИМАЦИЯ / 3D) ============ -->
+<section class="slide" id="s7" data-pick="can" data-notes="Следующим этапом стало создание и размещение игровых объектов. Для этого использовались готовые библиотеки трёхмерных моделей и сервис Meshy, позволивший подготовить отдельные объекты, включая автомобиль и одного из игровых противников. Модели импортировались в Unity в формате FBX и адаптировались к масштабу сцены. Затем была организована работа персонажа: его перемещение реализовано с использованием Character Controller, а взаимодействие с предметами — посредством технологии Raycast, определяющей объекты, на которые направлен взгляд игрока. Дополнительно были разработаны интерфейс инвентаря, система фонарика, учёт здоровья и жизней, а также отдельные программные сценарии поведения противников. Для их перемещения и преследования использовались NavMesh и NavMesh Agent.">
+  <style>
+  #s7 .pack{position:absolute;left:930px;top:190px;width:880px;background:rgba(10,14,13,.88);border:1px solid rgba(233,238,234,.2);border-radius:10px;padding:30px 34px}
+  #s7 .pack h4{font:600 40px 'Oswald';color:var(--hud);margin-bottom:20px}
+  #s7 .cells{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  #s7 .cell{background:rgba(255,255,255,.04);border:1px solid rgba(233,238,234,.16);border-radius:8px;padding:18px 18px;min-height:118px}
+  #s7 .cell b{display:block;font:700 24px 'PT Sans';color:#E9C46A;margin-bottom:6px}
+  #s7 .cell{font-size:24px;color:var(--hud2)}
+  #s7 .pack .tip{margin-top:18px;font-size:22px;color:#7E8C87}
+  #s7 .meshy{position:absolute;left:120px;top:100px;font:600 30px 'Oswald';color:var(--hud);display:flex;gap:16px;align-items:center}
+  #s7 .meshy i{font-style:normal;color:var(--red2)}
+  #s7 .ray{position:absolute;left:50%;top:44%;width:44px;height:44px;margin:-22px;border:3px solid rgba(255,255,255,.85);border-radius:50%}
+  #s7 .prompt{position:absolute;left:50%;top:60%;transform:translateX(-50%);background:rgba(0,0,0,.75);border:2px solid rgba(255,255,255,.4);border-radius:8px;padding:8px 20px;font-size:24px;color:#fff;white-space:nowrap;opacity:0}
+  .active#s7 .prompt{animation:pr 3.5s ease-in-out 2.4s infinite}
+  @keyframes pr{0%,15%{opacity:0}25%,80%{opacity:1}100%{opacity:0}}
+  </style>
+  <canvas class="m3d" data-model="deer" data-up="z" data-yaw="0.3" data-spin="0.4" style="left:60px;top:150px" width="800" height="800"></canvas>
+  <div class="meshy in"><span>Meshy</span><i>→</i><span>FBX</span><i>→</i><span>Unity 6</span></div>
+  <p class="in d1" style="position:absolute;left:150px;top:150px;font-size:24px;color:#7E8C87">монстр‑олень из Meshy · покрутите мышкой</p>
+  <div class="pack in d1">
+    <h4>Рюкзак разработчика</h4>
+    <div class="cells">
+      <div class="cell pop d3"><b>Character Controller</b>движение героя</div>
+      <div class="cell pop d4"><b>Raycast</b>объект под взглядом</div>
+      <div class="cell pop d5"><b>Инвентарь</b>детали и записки</div>
+      <div class="cell pop d6"><b>Фонарик</b>Spot Light, клавиша F</div>
+      <div class="cell pop d7"><b>Здоровье и жизни</b>урон и возрождение</div>
+      <div class="cell pop d8"><b>NavMesh Agent</b>преследование</div>
+    </div>
+    <div class="tip">Наведи на вещь, чтобы посмотреть.</div>
+  </div>
+  <div class="polaroid drop d9" style="left:1200px;top:600px;--r:3deg;--r0:-12deg;padding-bottom:60px">
+    <img src="assets/img/ui.jpg" alt="Интерфейс игры" style="width:520px;height:292px">
+    <div class="ray" style="top:41%"></div><div class="prompt" style="top:52%">E — подобрать</div>
+    <div class="cap" style="bottom:10px">Raycast в деле</div>
+  </div>
+</section>
+
+<!-- ============ 8. Система событий (СХЕМА) ============ -->
+<section class="slide" id="s8" data-bg="tree" data-pick="wheel" data-notes="На завершающем этапе отдельные компоненты были объединены в общую систему управления игровыми событиями. Для этого был создан GameManager, координирующий последовательность появления деталей и ориентиров в зависимости от действий игрока. Вступительная сцена была реализована с использованием инструмента Timeline, а финальный эпизод погони оформлен отдельным сценарием ChaseSequence. Завершение игры контролируется компонентом CarExit, который проверяет наличие всех трёх собранных деталей перед выводом сообщения о победе. Таким образом, программная реализация охватила не только создание трёхмерной локации и отдельных игровых объектов, но и разработку системы взаимосвязанных скриптов, обеспечивающих последовательное выполнение всего игрового сценария.">
+  <div class="note drop" style="left:130px;top:170px;width:1660px;height:770px;--r:-.6deg;padding:38px 50px">
+    <h3>Сценарий игры: кто чем управляет</h3>
+    <svg width="1560" height="638" viewBox="0 0 1590 650" aria-label="Схема: Timeline — вступление; GameManager ведёт три детали и открывает метки и записки; ChaseSequence — погоня; CarExit проверяет три детали и выводит победу">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#B3132B"/></marker></defs>
+      <g fill="none" stroke-width="4" stroke-linecap="round">
+        <rect class="draw" pathLength="1" x="10" y="250" width="230" height="140" rx="16" stroke="#2A241D" style="animation-delay:.9s"/>
+        <path class="draw" pathLength="1" d="M245 320 H300" stroke="#B3132B" marker-end="url(#ar2)" style="animation-delay:1.4s"/>
+        <rect class="draw" pathLength="1" x="310" y="70" width="800" height="520" rx="22" stroke="#B3132B" stroke-dasharray="1" style="animation-delay:1.6s;animation-duration:1.6s"/>
+        <rect class="draw" pathLength="1" x="350" y="160" width="210" height="120" rx="12" stroke="#2A241D" style="animation-delay:2.3s"/>
+        <path class="draw" pathLength="1" d="M565 220 H610" stroke="#B3132B" marker-end="url(#ar2)" style="animation-delay:2.6s"/>
+        <rect class="draw" pathLength="1" x="615" y="160" width="210" height="120" rx="12" stroke="#2A241D" style="animation-delay:2.8s"/>
+        <path class="draw" pathLength="1" d="M830 220 H875" stroke="#B3132B" marker-end="url(#ar2)" style="animation-delay:3.1s"/>
+        <rect class="draw" pathLength="1" x="880" y="160" width="210" height="120" rx="12" stroke="#2A241D" style="animation-delay:3.3s"/>
+        <path class="draw" pathLength="1" d="M455 290 V420 M720 290 V420 M985 290 V420" stroke="#2A241D" stroke-dasharray="1" style="animation-delay:3.6s"/>
+        <rect class="draw" pathLength="1" x="350" y="425" width="740" height="120" rx="12" stroke="#2A241D" style="animation-delay:3.8s"/>
+        <path class="draw" pathLength="1" d="M1115 320 H1170" stroke="#B3132B" marker-end="url(#ar2)" style="animation-delay:4.2s"/>
+        <rect class="draw" pathLength="1" x="1180" y="200" width="190" height="240" rx="16" stroke="#B3132B" style="animation-delay:4.4s"/>
+        <path class="draw" pathLength="1" d="M1375 320 H1410" stroke="#B3132B" marker-end="url(#ar2)" style="animation-delay:4.8s"/>
+        <rect class="draw" pathLength="1" x="1418" y="200" width="168" height="240" rx="16" stroke="#B3132B" stroke-width="6" style="animation-delay:5s"/>
+      </g>
+      <g class="in" style="animation-delay:1s" text-anchor="middle" fill="#2A241D"><text x="125" y="315" font-size="38">Timeline</text><text x="125" y="355" font-size="30">вступление</text></g>
+      <g class="in" style="animation-delay:1.9s" text-anchor="middle"><text x="710" y="58" font-size="46" fill="#B3132B">GameManager</text></g>
+      <g text-anchor="middle" fill="#2A241D">
+        <g class="in" style="animation-delay:2.4s"><text x="455" y="215" font-size="34">аккумулятор</text><text x="455" y="255" font-size="26">из дупла дерева</text></g>
+        <g class="in" style="animation-delay:2.9s"><text x="720" y="215" font-size="34">канистра</text><text x="720" y="255" font-size="26">у свечей культа</text></g>
+        <g class="in" style="animation-delay:3.4s"><text x="985" y="215" font-size="34">колесо</text><text x="985" y="255" font-size="26">со дна оврага</text></g>
+        <g class="in" style="animation-delay:3.9s"><text x="720" y="478" font-size="38">ориентиры: метки и записки</text><text x="720" y="520" font-size="28">появляются после каждой найденной детали</text></g>
+        <g class="in" style="animation-delay:4.5s"><text x="1275" y="290" font-size="24" fill="#B3132B">ChaseSequence</text><text x="1275" y="338" font-size="40">погоня</text><text x="1275" y="380" font-size="24">«ВЫХОДА НЕТ»</text><text x="1275" y="414" font-size="24">→ «БЕГИ»</text></g>
+        <g class="in" style="animation-delay:5.1s"><text x="1502" y="290" font-size="32" fill="#B3132B">CarExit</text><text x="1502" y="340" font-size="30">3 детали?</text><text x="1502" y="400" font-size="44" fill="#B3132B">победа</text></g>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<!-- ============ 9. Тестирование / погоня (АНИМАЦИЯ) ============ -->
+<section class="slide" id="s9" data-mood="chase" data-bg="chase" data-notes="В ходе функционального тестирования были проверены основные игровые механики и два сценария полного прохождения. В процессе проверки обнаружилась ошибка в программной логике: после подбора первой детали не появлялись ориентиры, ведущие к следующей цели. Причиной оказалась неверная ссылка на группу меток в GameManager. Ошибка была устранена, после чего проведено повторное тестирование. Дополнительно проверена работа системы жизней: при возрождении сохранялись найденные предметы и прогресс прохождения. В результате оба сценария завершились успешно, игра корректно выводила экран победы.">
+  <style>
+  #s9 .glitch{position:absolute;left:0;right:0;top:110px;text-align:center;font:400 200px 'Rubik Wet Paint',cursive;color:#D0102B;text-shadow:0 0 40px rgba(208,16,43,.6);height:230px}
+  #s9 .glitch span{position:absolute;left:0;right:0;opacity:0;text-align:center}
+  .active#s9 .g1{animation:g1 5s steps(1) .8s infinite}.active#s9 .g2{animation:g2 5s steps(1) .8s infinite}
+  @keyframes g1{0%{opacity:1}44%{opacity:1;transform:none}46%{opacity:0}47%{opacity:1;transform:translateX(14px) skewX(-8deg)}48%{opacity:0}100%{opacity:0}}
+  @keyframes g2{0%,48%{opacity:0}49%{opacity:1;transform:translateX(-16px) scale(1.06)}51%{transform:none}96%{opacity:1}100%{opacity:0}}
+  #s9 .bugnote p{font-size:28px}
+  #s9 .bugnote .x{position:relative}
+  #s9 .bugnote .x:after{content:"";position:absolute;left:0;top:52%;height:4px;width:0;background:#B3132B}
+  .active#s9 .bugnote .x:after{animation:wx .8s ease 3s forwards}@keyframes wx{to{width:100%}}
+  #s9 .checks{position:absolute;left:1000px;top:430px;width:800px;display:flex;flex-direction:column;gap:14px}
+  #s9 .ck{display:flex;align-items:center;gap:18px;background:rgba(8,12,11,.85);border:1px solid rgba(233,238,234,.18);border-radius:8px;padding:18px 24px;font-size:28px}
+  #s9 .ck i{width:38px;height:38px;border:3px solid #56635E;border-radius:6px;flex:none;position:relative}
+  #s9 .ck i:after{content:"✓";position:absolute;inset:0;text-align:center;line-height:32px;font:700 30px 'PT Sans';color:#7FD1A0;opacity:0}
+  .active#s9 .ck i{animation:okb .3s forwards}.active#s9 .ck i:after{animation:oka .3s forwards}
+  .active#s9 .ck:nth-child(1) i,.active#s9 .ck:nth-child(1) i:after{animation-delay:3.6s}
+  .active#s9 .ck:nth-child(2) i,.active#s9 .ck:nth-child(2) i:after{animation-delay:4.1s}
+  .active#s9 .ck:nth-child(3) i,.active#s9 .ck:nth-child(3) i:after{animation-delay:4.6s}
+  .active#s9 .ck:nth-child(4) i,.active#s9 .ck:nth-child(4) i:after{animation-delay:5.1s}
+  @keyframes okb{to{border-color:#7FD1A0}}@keyframes oka{to{opacity:1}}
+  </style>
+  <div class="glitch"><span class="g1"><img src="assets/img/title-killed.png" alt="ВАС УБИЛИ" style="height:230px"></span><span class="g2"><img src="assets/img/title-run.png" alt="БЕГИ" style="height:250px;margin-top:-10px"></span></div>
+  <div class="note bugnote drop d2" style="left:130px;top:430px;width:780px;--r:-3deg;padding:46px 50px">
+    <h3 style="font-size:54px">Найден баг!</h3>
+    <p><span class="x">после первой детали не появлялись ориентиры</span></p>
+    <p style="margin-top:16px"><b>Причина:</b> неверная ссылка на группу меток в GameManager.</p>
+    <p class="hand" style="font-size:44px;margin-top:10px">исправлено, тест повторён ✓</p>
+  </div>
+  <div class="checks">
+    <div class="ck in d3"><i></i>Основные игровые механики</div>
+    <div class="ck in d4"><i></i>Сценарий 1 — без потери жизней</div>
+    <div class="ck in d5"><i></i>Сценарий 2 — возрождение, прогресс сохранён</div>
+    <div class="ck in d6"><i></i>Экран победы выводится корректно</div>
+  </div>
+</section>
+
+<!-- ============ 10. Выводы (СХЕМА: три луча) ============ -->
+<section class="slide" id="s10" data-mood="dawn" data-bg="tree" data-notes="Таким образом, проведённое исследование показало, что создание трёхмерной игры — это не просто построение виртуального мира, а точное сочетание пространственного проектирования, программной логики и возможностей управляемого персонажа. Именно согласованность этих элементов определяет, станет ли задуманный игровой маршрут действительно проходимым. Главным результатом моей работы стало не только создание собственного игрового продукта, но и практическое подтверждение того, что продуманная идея может быть преобразована в работающую интерактивную систему.">
+  <style>
+  #s10 .beams{position:absolute;left:160px;top:150px;width:860px;height:800px}
+  #s10 .bm{position:absolute;width:480px;height:480px;border-radius:50%;mix-blend-mode:screen;display:flex;align-items:center;justify-content:center;text-align:center;font:600 30px/1.15 'Oswald';text-transform:uppercase;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+  #s10 .b1{left:60px;top:40px;background:radial-gradient(circle,rgba(255,210,150,.75),rgba(255,180,120,.25) 60%,transparent 71%);--fx:-260px;--fy:-120px}
+  #s10 .b2{left:330px;top:40px;background:radial-gradient(circle,rgba(150,200,230,.75),rgba(120,170,210,.25) 60%,transparent 71%);--fx:260px;--fy:-120px}
+  #s10 .b3{left:195px;top:270px;background:radial-gradient(circle,rgba(230,120,140,.7),rgba(200,80,100,.25) 60%,transparent 71%);--fx:0;--fy:240px}
+  #s10 .bm span{position:absolute;width:230px}
+  #s10 .b1 span{left:30px;top:150px}#s10 .b2 span{right:30px;top:150px}#s10 .b3 span{left:125px;bottom:80px}
+  .active#s10 .bm{animation:conv 2.4s cubic-bezier(.3,.7,.2,1) .8s both}
+  @keyframes conv{from{transform:translate(var(--fx),var(--fy));opacity:0}}
+  #s10 .core{position:absolute;left:330px;top:330px;width:200px;text-align:center;font:600 30px/1.1 'Oswald';text-transform:uppercase;color:#1a0d0a;opacity:0}
+  .active#s10 .core{animation:fadeup .8s ease 3.1s forwards}@keyframes fadeup{to{opacity:1}}
+  </style>
+  <div class="beams">
+    <div class="bm b1"><span>Пространственное проектирование</span></div>
+    <div class="bm b2"><span>Программная логика</span></div>
+    <div class="bm b3"><span>Возможности персонажа</span></div>
+    <div class="core">Проходимый маршрут</div>
+  </div>
+  <div class="note pin drop d6" style="left:1080px;top:260px;width:720px;--r:1.5deg;padding:66px 56px 50px">
+    <h3>Вывод</h3>
+    <p>Игровой маршрут становится проходимым только тогда, когда <b>пространство, программная логика и возможности персонажа</b> согласованы между собой.</p>
+    <p class="hand" style="font-size:44px;margin-top:20px;line-height:1.15">Продуманная идея → работающая интерактивная система</p>
+  </div>
+</section>
+
+<!-- ============ 11. Финал ============ -->
+<section class="slide" id="s11" data-mood="end" data-notes="Спасибо за внимание! Готова ответить на ваши вопросы.">
+  <style>
+  #s11 .t1{position:absolute;left:0;right:0;top:120px;text-align:center;font:700 28px 'PT Sans';letter-spacing:10px;color:var(--red2);text-transform:uppercase}
+  #s11 .t2{position:absolute;left:0;right:0;top:200px;text-align:center}
+  #s11 .t3{position:absolute;left:0;right:0;top:470px;text-align:center;font:600 64px 'Oswald';text-transform:uppercase;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.8)}
+  #s11 .stats{position:absolute;left:180px;top:700px;display:flex;gap:26px}
+#s11 .qr{position:absolute;right:150px;top:600px;width:330px;background:#EFEDE6;padding:18px 18px 16px;transform:rotate(2deg);box-shadow:0 30px 60px rgba(0,0,0,.6);text-align:center}
+#s11 .qr canvas{display:block;width:294px;height:294px;image-rendering:pixelated}
+#s11 .qr b{display:block;font:700 34px/1.1 'Caveat',cursive;color:#2A241D;margin-top:8px}
+#s11 .qr span{display:block;font-size:20px;color:#5A534A}
+#s11 .qr .off{width:294px;height:294px;display:flex;align-items:center;justify-content:center;background:#ddd;color:#555;font-size:22px;padding:20px}
+  #s11 .st{background:rgba(8,12,11,.75);border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:20px 34px;text-align:center;min-width:220px}
+  #s11 .st b{display:block;font:600 52px 'Oswald';color:#fff}
+  #s11 .st span{font-size:22px;color:#C9D3CF}
+  #s11 .by{position:absolute;left:0;right:0;bottom:70px;text-align:center;font-size:26px;color:#E6E0DA;text-shadow:0 2px 10px #000}
+  </style>
+  <div class="t1 in">Уровень пройден</div>
+  <div class="t2 in d1"><img src="assets/img/title-escaped.png" alt="ВЫ ВЫБРАЛИСЬ!" style="width:1180px"></div>
+  <div class="t3 in d3">Спасибо за внимание!</div>
+  <div class="stats"><div class="st pop d5"><b>3 / 3</b><span>детали найдены</span></div><div class="st pop d6"><b>2 / 3</b><span>жизни осталось</span></div><div class="st pop d7"><b>11</b><span>точек маршрута</span></div></div>
+  <div class="qr drop d9" style="--r:2deg;--r0:14deg"><canvas id="qrc" width="588" height="588" aria-label="QR-код со ссылкой на видеообзор игры"></canvas><b>Видеообзор игры</b><span>наведите камеру телефона</span></div>
+  <div class="by in d8">Лычаная Маргарита · МОУ «Бендерская гимназия №1» · Бендеры, 2026</div>
+</section>
+
+<!-- ============ ИНТЕРФЕЙС ИГРЫ ============ -->
+<style>
+#hud{position:absolute;inset:0;pointer-events:none;transition:opacity .6s}
+#hud.off{opacity:0}
+#hp{position:absolute;left:50px;top:40px;display:flex;align-items:center;gap:16px}
+#hp .bar{width:300px;height:16px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.25);border-radius:3px;overflow:hidden}
+#hp .bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#8E0E22,#E5484D);transition:width .5s}
+#hp .hearts{display:flex;gap:6px}
+#hp .hearts svg{width:30px;height:30px}
+#hp .hearts svg.lost{opacity:.2}
+#tasks{position:absolute;right:50px;top:34px;text-align:right;font-size:26px;line-height:1.4;color:#fff;text-shadow:0 1px 8px #000}
+#tasks .cnt{font-size:20px;color:#8C9994;margin-top:4px}
+#tasks .now.flash{animation:tflash 1.2s ease 1s}@keyframes tflash{0%,100%{color:#fff}30%{color:#E9C46A}}
+#tasks h5{font:700 20px 'PT Sans';letter-spacing:5px;color:var(--red2);margin-bottom:4px}
+#tasks div{transition:color .4s}
+#tasks .done{color:#5E6B66;text-decoration:line-through}
+#tasks .now{color:#fff}
+#tasks .now:before{content:"▸ ";color:var(--red2)}
+#inv{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);display:flex;gap:10px}
+#inv .s{width:92px;height:92px;background:rgba(5,8,7,.75);border:1px solid rgba(255,255,255,.18);border-radius:8px;position:relative}
+#inv .s canvas{left:0;top:0;opacity:0;transition:opacity .5s}
+#inv .s.full canvas{opacity:1}
+#inv .s.full{border-color:rgba(233,196,106,.6)}
+#toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(5,8,7,.88);border:1px solid rgba(233,196,106,.5);border-radius:8px;padding:14px 30px;font-size:26px;color:#fff;opacity:0;white-space:nowrap}
+#toast b{color:#E9C46A}
+#toast.show{animation:toast 3s ease forwards}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,20px)}12%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+#go{position:absolute;right:50px;bottom:44px;font-size:22px;color:#AEBBB6;text-shadow:0 1px 6px #000}
+#go kbd{display:inline-block;border:2px solid #AEBBB6;border-radius:5px;padding:0 8px;margin-right:8px;font:700 20px 'PT Sans'}
+#go{animation:breathe 2.4s ease-in-out infinite}@keyframes breathe{50%{opacity:.45}}
+#hit{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 40%,rgba(200,0,30,.7));opacity:0;pointer-events:none}
+#hit.on{animation:hit .9s ease}
+@keyframes hit{20%{opacity:1}100%{opacity:0}}
+#num{position:absolute;left:50px;bottom:44px;font:600 22px 'Oswald';color:#7E8C87;letter-spacing:2px}
+</style>
+<div id="hud" class="off">
+  <div id="hp"><div class="bar"><i></i></div><div class="hearts" id="hearts"></div></div>
+  <div id="tasks"></div>
+  <div id="inv">
+    <div class="s" data-item="battery"><canvas class="m3d" data-model="battery" data-up="y" data-yaw="0.6" data-spin="0.6" width="92" height="92"></canvas></div>
+    <div class="s" data-item="can"><canvas class="m3d" data-model="can" data-up="z" data-yaw="0.9" data-spin="0.6" width="92" height="92"></canvas></div>
+    <div class="s" data-item="wheel"><canvas class="m3d" data-model="wheel" data-up="z" data-yaw="0.5" data-spin="0.6" width="92" height="92"></canvas></div>
+    <div class="s"></div><div class="s"></div>
+  </div>
+  <div id="toast"></div>
+  <div id="num"></div>
+  <div id="go"><kbd>→</kbd>идти дальше</div>
+</div>
+<div id="hit"></div>
+
+</div></div>
+
+<style>
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:40vh;overflow:auto;background:rgba(6,9,8,.96);border-top:2px solid #B3132B;padding:18px 28px 26px;font:18px/1.55 'PT Sans',sans-serif;color:#D5DDD9;z-index:60;display:none}
+#notes.show{display:block}#notes b{color:#E5484D}
+#hint{position:fixed;left:50%;top:14px;transform:translateX(-50%);font:14px 'PT Sans',sans-serif;color:#8C9994;background:rgba(0,0,0,.5);padding:6px 14px;border-radius:20px;z-index:50;transition:opacity 1s}
+</style>
+<div id="notes"></div>
+<div id="hint">← → листать · F полный экран · N текст выступления · мышь = фонарик</div>
+
+<script src="assets/models.js"></script>
+<script src="assets/qr.js"></script>
+<script src="assets/scene.js"></script>
+<script src="assets/forest3d.js"></script>
+<script>
+{
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* фон — 3D‑лес из моделей игры (assets/forest3d.js) */
+
+/* ================= 3D‑модели (свой WebGL) ================= */
+const views=[];window.views=views;
+const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
+const persp=(fv,a,n,fa)=>{const t=1/Math.tan(fv/2);return[t/a,0,0,0,0,t,0,0,0,0,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0];};
+const mul=(a,b)=>{const o=new Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s;}return o;};
+const rX=t=>{const c=Math.cos(t),s=Math.sin(t);return[1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1];};
+const rY=t=>{const c=Math.cos(t),s=Math.sin(t);return[c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1];};
+const tr=(x,y,z)=>[1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1];
+const sc=s=>[s,0,0,0,0,s,0,0,0,0,s,0,0,0,0,1];
+const VS='attribute vec3 p;attribute vec3 n;attribute vec2 u;uniform mat4 mvp;uniform mat4 mdl;varying vec3 vn;varying vec2 vu;void main(){gl_Position=mvp*vec4(p,1.0);vn=(mdl*vec4(n,0.0)).xyz;vu=u;}';
+const FS='precision mediump float;uniform sampler2D t;uniform vec3 rc;varying vec3 vn;varying vec2 vu;void main(){vec3 c=texture2D(t,vu).rgb;vec3 N=normalize(vn);float d=max(dot(N,normalize(vec3(-0.4,0.6,0.7))),0.0);float b=max(dot(N,normalize(vec3(0.7,0.1,-0.6))),0.0);float r=pow(1.0-abs(N.z),2.5);gl_FragColor=vec4(c*(0.3+0.95*d)+rc*(0.5*b+0.7*r),1.0);}';
+function view(cv){
+  const nm=cv.dataset.model;if(!window.MODELS||!MODELS[nm])return;
+  const gl=cv.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false});if(!gl)return;
+  gl.getExtension('OES_element_index_uint');
+  const by=b64(MODELS[nm]),dv=new DataView(by.buffer),jl=dv.getUint32(12,true);
+  const js=JSON.parse(new TextDecoder().decode(by.subarray(20,20+jl))),bo=20+jl+8;
+  const acc=i=>{const a=js.accessors[i],v=js.bufferViews[a.bufferView],n={VEC3:3,VEC2:2,SCALAR:1}[a.type],o=bo+v.byteOffset,b=by.buffer.slice(o,o+a.count*n*4);return a.componentType===5126?new Float32Array(b):new Uint32Array(b);};
+  const P=acc(0),N=acc(1),U=acc(2),I=acc(3),mn=js.accessors[0].min,mx_=js.accessors[0].max;
+  const sh=(ty,src)=>{const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);return s;};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+  const ab=(arr,loc,sz)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);const l=gl.getAttribLocation(pr,loc);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,sz,gl.FLOAT,false,0,0);};
+  ab(P,'p',3);ab(N,'n',3);ab(U,'u',2);
+  const eb=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,eb);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);
+  const tx=gl.createTexture(),iv=js.bufferViews[js.images[0].bufferView];let ready=false;
+  const img=new Image();img.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);ready=true;};
+  img.src=URL.createObjectURL(new Blob([by.subarray(bo+iv.byteOffset,bo+iv.byteOffset+iv.byteLength)],{type:js.images[0].mimeType}));
+  gl.enable(gl.DEPTH_TEST);
+  const uM=gl.getUniformLocation(pr,'mvp'),uD=gl.getUniformLocation(pr,'mdl'),uR=gl.getUniformLocation(pr,'rc');
+  const base=cv.dataset.up==='z'?rX(-Math.PI/2):rX(0);
+  const ex=Math.max(mx_[0]-mn[0],mx_[1]-mn[1],mx_[2]-mn[2]);
+  const norm=mul(base,mul(sc(1/ex),tr(-(mn[0]+mx_[0])/2,-(mn[1]+mx_[1])/2,-(mn[2]+mx_[2])/2)));
+  let yaw=+(cv.dataset.yaw||0),pitch=.1,drag=null,idle=0;const zoom=+(cv.dataset.zoom||1),spin=+(cv.dataset.spin||.45);
+  const rc=[0,0,0];
+  cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,yaw,pitch];cv.setPointerCapture(e.pointerId);e.stopPropagation();});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;yaw=drag[2]+(e.clientX-drag[0])/(150*S());pitch=cl(drag[3]+(e.clientY-drag[1])/(200*S()),-.6,.8);});
+  cv.addEventListener('pointerup',()=>{drag=null;idle=performance.now();});
+  const cw=+cv.getAttribute('width'),ch=+cv.getAttribute('height');cv.style.width=cw+'px';cv.style.height=ch+'px';
+  const v={resize(){const d=Math.min(2,(devicePixelRatio||1)*S()*1.15);cv.width=Math.round(cw*d);cv.height=Math.round(ch*d);}};v.resize();views.push(v);
+  let l0=performance.now();
+  (function fr(now){const dt=Math.min(.05,(now-l0)/1000);l0=now;
+    const host=cv.closest('.slide')||cv.closest('#hud');
+    const vis=host.id==='hud'?!host.classList.contains('off')&&cv.parentElement.classList.contains('full'):host.classList.contains('active');
+    if(ready&&vis){if(!drag&&now-idle>1500)yaw+=dt*spin;
+      gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      const m=mul(rX(pitch),mul(rY(yaw),norm)),mvp=mul(persp(.6,cv.width/cv.height,.1,20),mul(tr(0,0,-1.95/zoom),m));
+      gl.uniformMatrix4fv(uM,false,new Float32Array(mvp));gl.uniformMatrix4fv(uD,false,new Float32Array(m));gl.uniform3fv(uR,rc);
+      gl.drawElements(gl.TRIANGLES,I.length,gl.UNSIGNED_INT,0);}
+    requestAnimationFrame(fr);})(l0);
+}
+
+/* ================= ПРЕЗЕНТАЦИЯ ================= */
+const stage=document.getElementById('stage');let SCALE=1;const S=()=>SCALE;
+function fit(){SCALE=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform='scale('+SCALE+')';views.forEach(v=>v.resize());}
+addEventListener('resize',fit);
+document.querySelectorAll('canvas.m3d').forEach(view);
+
+const slides=[...document.querySelectorAll('.slide')];let cur=-1;
+const hud=document.getElementById('hud'),notes=document.getElementById('notes'),toast=document.getElementById('toast');
+const TASKS=[['Изучить теорию',4],['Понять замысел игры',5],['Найти аккумулятор',6],['Найти канистру',7],['Найти колесо',8],['Пережить погоню',9],['Выбраться из леса',11]];
+const ITEMS={battery:'аккумулятор',can:'канистра',wheel:'колесо'};
+const heartSvg='<svg viewBox="0 0 24 24" fill="#E5484D"><path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z"/></svg>';
+function hudUpdate(n,forward){
+  hud.classList.toggle('off',n===1||n===slides.length);
+  const t=document.getElementById('tasks');
+  const doneN=TASKS.filter(([s,k])=>n>k).length,curT=TASKS.find(([s,k])=>n<=k)||TASKS[TASKS.length-1];
+  t.innerHTML='<h5>ЗАДАНИЕ</h5><div class="now'+(forward?' flash':'')+'">'+curT[0]+'</div><div class="cnt">выполнено '+doneN+' из '+TASKS.length+'</div>';
+  const hit=n>=9;document.querySelector('#hp .bar i').style.width=(n===9?'45%':n>9?'100%':'100%');
+  document.getElementById('hearts').innerHTML=[0,1,2].map(i=>heartSvg.replace('<svg','<svg class="'+(hit&&i===2?'lost':'')+'"')).join('');
+  document.querySelectorAll('#inv .s[data-item]').forEach(sl=>{const at=slides.findIndex(s=>s.dataset.pick===sl.dataset.item)+1;sl.classList.toggle('full',n>=at);});
+  const pick=slides[n-1].dataset.pick;
+  if(forward&&pick){toast.innerHTML='Найдена деталь: <b>'+ITEMS[pick]+'</b>';toast.classList.remove('show');void toast.offsetWidth;setTimeout(()=>toast.classList.add('show'),1400);}
+  if(forward&&n===9){setTimeout(()=>{const h=document.getElementById('hit');h.classList.remove('on');void h.offsetWidth;h.classList.add('on');},1500);}
+  document.getElementById('num').textContent='ТОЧКА '+n+' / '+slides.length;
+}
+function show(i){
+  i=Math.max(0,Math.min(slides.length-1,i));if(i===cur)return;
+  const forward=i>cur;
+  if(cur>=0)slides[cur].classList.remove('active');
+  const s=slides[i];void s.offsetWidth;s.classList.add('active');
+  if(cur>=0)walk(forward?14:-0.001);
+  cur=i;setMood(s.dataset.mood);setBg(s.dataset.bg||'walk');
+  hudUpdate(i+1,forward&&i>0);
+  notes.innerHTML='<b>Слайд '+(i+1)+'.</b> '+(s.dataset.notes||'');
+  slides.forEach((sl,k)=>sl.querySelectorAll('video.ok').forEach(v=>k===cur?v.play().catch(()=>{}):v.pause()));
+  try{history.replaceState(null,'','#'+(i+1));}catch(e){}
+}
+window.show=show;
+addEventListener('keydown',e=>{
+  if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();show(cur+1);}
+  else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();show(cur-1);}
+  else if(e.key==='Home')show(0);else if(e.key==='End')show(slides.length-1);
+  else if('fFаА'.includes(e.key)){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{});}
+  else if('nNтТ'.includes(e.key))notes.classList.toggle('show');
+});
+stage.addEventListener('click',e=>{if(e.target.closest('canvas'))return;show(cur+(e.clientX<innerWidth*.25?-1:1));});
+let tx0=null;addEventListener('touchstart',e=>{tx0=e.touches[0].clientX},{passive:true});
+addEventListener('touchend',e=>{if(tx0===null)return;const dx=e.changedTouches[0].clientX-tx0;if(Math.abs(dx)>60)show(cur+(dx<0?1:-1));tx0=null;});
+setTimeout(()=>document.getElementById('hint').style.opacity=0,7000);
+document.querySelectorAll('video.vid').forEach(v=>{v.addEventListener('loadeddata',()=>{v.classList.add('ok');if(v.closest('.slide')===slides[cur])v.play().catch(()=>{});});v.src=v.dataset.src;});
+// точки деревьев на карте
+{const gq=document.getElementById('treedots');let h='';let q=5;const r=()=>(q=(q*16807)%2147483647)/2147483647;for(let i=0;i<120;i++){const a=r()*6.283,d=Math.sqrt(r())*300;const x=410+Math.cos(a)*d,y=370+Math.sin(a)*d;h+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(4+r()*8).toFixed(1)}"/>`;}gq.innerHTML=h;}
+// QR на видеообзор: ссылка строится от адреса сайта
+{const c=document.getElementById('qrc');const VIDEO_URL='https://drive.google.com/drive/folders/1GINw4G7vmgh9MF_1e7Gx2lXnhevih7Cr'; /* ← сюда ссылку на видеообзор (YouTube / Google Диск) */
+ const url=VIDEO_URL||new URL('obzor.html',location.href).href;
+ if(VIDEO_URL||/^https?:/.test(location.protocol)){try{drawQR(c,url,{dark:'#14110d',light:'#EFEDE6'});c.title=url;}catch(e){}}
+ else{c.outerHTML='<div class="off">QR появится, когда сайт будет на Netlify</div>';}}
+fit();
+const h0=parseInt(location.hash.slice(1));show(isNaN(h0)?0:h0-1);
+}
+</script>
+</body>
+</html>
